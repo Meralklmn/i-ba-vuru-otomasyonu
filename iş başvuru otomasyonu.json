@@ -1,0 +1,298 @@
+{
+  "name": "iş başvuru otomasyonu",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {}
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        1392,
+        368
+      ],
+      "id": "8ab51579-b202-4db3-b61c-2520f5f5df91",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "lb2vPLxT8jCcCfdN",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "messageId": "=19a755f01d75c461"
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1616,
+        368
+      ],
+      "id": "48e9fe47-221a-4dbf-9568-f4a5eed4b603",
+      "name": "Get a message",
+      "webhookId": "9b3917b4-0198-4986-b0d7-0f28115769ef",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "lb2vPLxT8jCcCfdN",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Sen bir insan kaynakları asistanısın. Aşağıdaki iş ilanını ve e-postadaki başvuru metnini karşılaştırarak adayın ilana uygun olup olmadığını değerlendir. \n\nKarar verirken sadece teknik gereksinimlere odaklan:\n- Adayın SQL, Power BI ve veri teknolojileri konusunda açıkça deneyim veya bilgi belirtmesi gerekir.\n- Eğer bu teknolojilerden biri bile net şekilde geçmiyorsa, sonuç \"UYGUN_DEGIL\" olmalıdır.\n- Aday “öğrenmeye açığım”, “ilgim var” gibi ifadeler kullanmışsa bu yeterli değildir.\n- Kısmi uygunluk durumunda da \"UYGUN_DEGIL\" kararı verilmelidir.\n\nCevabı yalnızca aşağıdaki JSON formatında ver. Başka hiçbir açıklama, yorum, metin, kod bloğu ya da satır ekleme.\n\n{\n  \"karar\": \"UYGUN\" veya \"UYGUN_DEGIL\",\n  \"mesaj\": \"Adaya gönderilecek kısa profesyonel e-posta (maksimum 3 cümle)\"\n}\n\nİlan:\nSistem Analisti pozisyonu için SQL, Power BI ve veri teknolojilerine hakim, raporlama yapabilecek bir uzman arıyoruz.\n\nE-posta başvurusu:\n{{ $json.snippet }}\n\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        1840,
+        368
+      ],
+      "id": "9bae80a5-67ce-4c43-81df-403a49542e72",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1912,
+        592
+      ],
+      "id": "96c02e51-b417-4d68-9748-f1e9bd4ff513",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "XwaATeTCyAs31Q1N",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// AI Agent'tan gelen output string'ini al\nconst aiOutput = $input.first().json.output;\n\n// JSON parse et\nlet parsed;\ntry {\n  // Eğer output zaten obje ise direkt kullan\n  if (typeof aiOutput === 'object') {\n    parsed = aiOutput;\n  } else {\n    // String ise temizle ve parse et\n    const cleaned = aiOutput\n      .replace(/```json\\n?/g, '')\n      .replace(/```\\n?/g, '')\n      .replace(/^\"\"\"json\\n|\"\"\"$/g, '')\n      .trim();\n    parsed = JSON.parse(cleaned);\n  }\n} catch (error) {\n  // Parse hatası durumunda varsayılan değerler\n  parsed = {\n    karar: 'UYGUN_DEGIL',\n    mesaj: 'Değerlendirme yapılamadı.'\n  };\n}\n\n// Karar alanını normalize et (büyük harfe çevir ve varyasyonları işle)\nlet normalizedKarar = (parsed.karar || 'UYGUN_DEGIL').toString().toUpperCase().trim();\n\n// Varyasyonları standartlaştır\nif (normalizedKarar === 'UYGUN' || normalizedKarar === 'UYGUN_DEGIL') {\n  // Zaten doğru formatta\n} else if (normalizedKarar.includes('UYGUN') && !normalizedKarar.includes('DEGIL') && !normalizedKarar.includes('DEĞİL')) {\n  normalizedKarar = 'UYGUN';\n} else {\n  normalizedKarar = 'UYGUN_DEGIL';\n}\n\n// Temiz çıktı döndür\nreturn [{\n  karar: normalizedKarar,\n  mesaj: parsed.mesaj || 'Mesaj oluşturulamadı.'\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2192,
+        368
+      ],
+      "id": "38a42034-0b6f-4288-a15e-8afb008d273b",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.karar }}",
+                    "rightValue": "UYGUN",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "3da9bab9-e865-4aae-812b-eb7c9ef456df"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Uygun"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4423595d-c277-4b05-aeb2-a6c7dd431581",
+                    "leftValue": "={{ $json.karar }}",
+                    "rightValue": "UYGUN_DEGIL",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Uygun Değil"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        2416,
+        368
+      ],
+      "id": "2029a12b-eb17-415c-a40b-aad77acbdec0",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "sendTo": "meralklmn8@gmail.com",
+        "subject": "=iş başvurusu hakkında",
+        "message": "={{ $json.mesaj }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2624,
+        272
+      ],
+      "id": "cf121912-30dd-4ca2-a251-f6ed6c924273",
+      "name": "Send a message",
+      "webhookId": "33275ec7-6328-4cd3-8a49-73445d2e1bcf",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "lb2vPLxT8jCcCfdN",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "meralklmn8@gmail.com",
+        "subject": "iş basvrusu",
+        "message": "={{ $json.mesaj }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2624,
+        464
+      ],
+      "id": "40c49aa0-34e1-435b-b06a-d446deeb8647",
+      "name": "Send a message1",
+      "webhookId": "e6bd7796-4c40-48b4-8ae7-ad73ff0242ac",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "lb2vPLxT8jCcCfdN",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get a message": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "4d7bf4fa-9d2e-4095-b98a-681a2f10c07a",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "edc0c68d4f6fbcaf8ddbf872ab4341e41595ca41c4b02acadebdb53059f0de20"
+  },
+  "id": "rJ1nuiX0NTbHS9tD",
+  "tags": []
+}
